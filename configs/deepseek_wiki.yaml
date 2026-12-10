@@ -1,0 +1,38 @@
+# DeepSeek + Live Wikipedia Configuration
+# Reads DEEPSEEK_API_KEY (and optional QWEN_API_KEY) automatically from .env
+
+llm:
+  provider: "openai_compatible"
+  base_url: "https://api.deepseek.com/v1"
+  api_key_env: "DEEPSEEK_API_KEY"
+  strong_model: "deepseek-chat"
+  fast_model: "deepseek-chat"
+  # Example: route fast_model to Qwen/DashScope once quota is enabled:
+  # fast_base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  # fast_api_key_env: "QWEN_API_KEY"
+  # fast_model: "qwen-plus"
+  temperature: 0.2
+  timeout_seconds: 60.0
+
+search:
+  backend: "wikipedia"
+  corpus_path: "data/sample_corpus.jsonl"
+  top_k: 3
+  timeout_seconds: 15.0
+
+orchestrator:
+  max_concurrency: 3
+  task_timeout_seconds: 45.0
+  global_timeout_seconds: 300.0
+  max_replan_rounds: 2
+  max_red_blue_rounds: 2
+  min_citation_support_rate: 0.80
+
+memory:
+  db_path: "outputs/shared_memory.db"
+  dedup_similarity_threshold: 0.85
+
+compressor:
+  l1_top_k: 8
+  l2_top_sentences: 5
+  max_context_chars: 6000

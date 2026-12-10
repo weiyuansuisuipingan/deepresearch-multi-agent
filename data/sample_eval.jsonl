@@ -1,0 +1,20 @@
+{"id": "q01", "question": "How does Retrieval-Augmented Generation (RAG) reduce hallucinations in Large Language Models?", "reference_keywords": ["retrieval", "external", "knowledge", "hallucination", "grounding"]}
+{"id": "q02", "question": "How does Group Relative Policy Optimization (GRPO) differ from Proximal Policy Optimization (PPO)?", "reference_keywords": ["group", "value", "advantage", "policy", "reward"]}
+{"id": "q03", "question": "How does Reinforcement Learning from Human Feedback (RLHF) align Large Language Models?", "reference_keywords": ["reward model", "human", "preference", "policy", "alignment"]}
+{"id": "q04", "question": "What are the advantages of Direct Preference Optimization (DPO) compared to PPO-based RLHF?", "reference_keywords": ["preference", "reward model", "classification", "stable", "policy"]}
+{"id": "q05", "question": "How do multi-agent systems use verification and adversarial critique to improve factual reliability?", "reference_keywords": ["agent", "verification", "critique", "hallucination", "consensus"]}
+{"id": "q06", "question": "How does Low-Rank Adaptation (LoRA) reduce memory requirements during LLM fine-tuning?", "reference_keywords": ["low-rank", "frozen", "weights", "matrices", "parameters"]}
+{"id": "q07", "question": "How does Reciprocal Rank Fusion (RRF) combine BM25 sparse retrieval with dense vector retrieval?", "reference_keywords": ["rank", "bm25", "dense", "hybrid", "fusion"]}
+{"id": "q08", "question": "Why are Cross-Encoder rerankers more accurate than Bi-Encoder embedding models?", "reference_keywords": ["cross-encoder", "bi-encoder", "attention", "query", "rerank"]}
+{"id": "q09", "question": "How does FlashAttention reduce GPU HBM memory bandwidth bottlenecks in Transformers?", "reference_keywords": ["tiling", "sram", "hbm", "attention", "io"]}
+{"id": "q10", "question": "How does PagedAttention in vLLM improve KV-cache memory utilization during LLM serving?", "reference_keywords": ["kv", "paging", "memory", "fragmentation", "blocks"]}
+{"id": "q11", "question": "What is the ReAct prompting paradigm and how does it interleave reasoning with tool actions?", "reference_keywords": ["reasoning", "acting", "observation", "tool", "trace"]}
+{"id": "q12", "question": "How does Chain-of-Thought (CoT) prompting improve multi-step reasoning in Large Language Models?", "reference_keywords": ["intermediate", "steps", "reasoning", "prompt", "accuracy"]}
+{"id": "q13", "question": "How does Fully Sharded Data Parallel (FSDP) differ from standard Distributed Data Parallel (DDP)?", "reference_keywords": ["shard", "parameters", "gradients", "optimizer", "memory"]}
+{"id": "q14", "question": "How does Speculative Decoding accelerate autoregressive LLM inference without changing the output distribution?", "reference_keywords": ["draft", "target", "verify", "tokens", "distribution"]}
+{"id": "q15", "question": "What is Process Reward Modeling (PRM) and why is it effective for multi-step reasoning tasks?", "reference_keywords": ["step", "process", "outcome", "reward", "reasoning"]}
+{"id": "q16", "question": "How does Quantized LoRA (QLoRA) enable fine-tuning 65B models on a single GPU?", "reference_keywords": ["4-bit", "normalfloat", "quantization", "lora", "memory"]}
+{"id": "q17", "question": "How do GraphRAG systems improve global sensemaking over traditional chunk-based vector RAG?", "reference_keywords": ["knowledge graph", "entity", "community", "global", "retrieval"]}
+{"id": "q18", "question": "What causes reward hacking in reinforcement learning for LLMs and how can KL regularization mitigate it?", "reference_keywords": ["reward", "kl", "divergence", "overoptimization", "penalty"]}
+{"id": "q19", "question": "How does Mixture of Experts (MoE) scale Transformer parameter capacity while keeping per-token FLOPs bounded?", "reference_keywords": ["router", "experts", "sparse", "top-k", "capacity"]}
+{"id": "q20", "question": "How does Constitutional AI use AI feedback (RLAIF) to reduce reliance on human red-teaming labels?", "reference_keywords": ["principles", "critique", "revision", "rlaif", "harmless"]}

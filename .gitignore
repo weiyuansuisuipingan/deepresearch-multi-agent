@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Runtime outputs, databases & logs
+outputs/
+*.db
+*.sqlite
+*.log
+
+# Environment & IDE
+.env
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
