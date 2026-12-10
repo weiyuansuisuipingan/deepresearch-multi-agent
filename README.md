@@ -2,142 +2,133 @@
 
 # 🔬 DeepResearch-Multi-Agent
 
-### *From Complex Research Queries to Verifiable, Self-Correcting Reports*
+### *从复杂研究问题到可验证、自纠错的深度研究报告*
 
-**English** | [简体中文](README_ZH.md)
+**简体中文** | [English](README_EN.md)
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Asyncio](https://img.shields.io/badge/Concurrency-asyncio%20%2B%20DAG-orange?style=flat-square)](src/deepresearch/orchestrator.py)
+[![Asyncio](https://img.shields.io/badge/并发编排-asyncio%20%2B%20DAG-orange?style=flat-square)](src/deepresearch/orchestrator.py)
 [![Tests](https://img.shields.io/badge/Tests-10%2F10%20Passed-2ea44f?style=flat-square)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
-[Quick Start](#-quick-start) · [Architecture](#-architecture) · [Core Highlights](#-engineering-highlights) · [Red-Blue Diff](#-red-blue-before--after-showcase) · [Benchmarks](#-empirical-ablation-results) · [Web UI](#-interactive-fastapi-workbench)
+[快速开始](#-快速开始) · [架构与模块](#-架构与工作流) · [技术亮点](#-核心工程亮点) · [审查 Diff 展示](#-red-blue-审查前后对比展示) · [消融实验](#-消融实验结果) · [Web 控制台](#-fastapi-交互式控制台)
 
 </div>
 
 ---
 
-> **Verifiable DeepResearch = DAG Concurrency + Shared Vector Memory + 3-Level Compression + Semantic NLI Gate + Red-Blue Adversarial Repair**
+> **可验证 DeepResearch = DAG 拓扑并发 + 共享向量记忆 + 三级语义压缩 + 语义 NLI 门禁 + Red-Blue 对抗修复**
 
-| ⚡ **6-Module** Pipeline | 🔍 **Multi-Source** Retrieval | 🧪 **4-Way** Ablation Harness |
+| ⚡ **6 大模块** 协同闭环 | 🔍 **多源并发** 检索与重排 | 🧪 **4 路消融** 量化评测体系 |
 | :---: | :---: | :---: |
-| Kahn-validated DAG + `asyncio.Semaphore` + Strong/Fast LLM routing + Prose Polish | Concurrent Wikipedia (`prop=extracts`) + arXiv + Local BM25 / Tavily + Qwen3.7 Embed & Rerank | `react_baseline` vs `dag_no_compress` vs `dag_no_red_blue` vs `full` with Bootstrap 95% CI & Cohen's *d* |
+| Kahn 环校验 DAG + `asyncio.Semaphore` + 强弱模型路由 + 章节润色 | Wikipedia (`prop=extracts`) + arXiv + 离线 BM25 / Tavily + Qwen3.7 向量/重排 | `react_baseline` / `dag_no_compress` / `dag_no_red_blue` / `full` + Bootstrap 95% CI & Cohen's *d* |
 
 ---
 
-## 📖 Background & Motivation
+## 📖 项目背景与动机
 
-> **"If an agent only runs a single search and summarizes snippets, how is it better than a search box?"**
+> **“如果一个 Agent 只会搜一次然后拼摘要，那它和普通搜索引擎有什么区别？”**
 
-Standard single-turn RAG and linear agent chains struggle on open-ended research tasks due to three systemic bottlenecks:
+在开放域深度研究任务中，单轮 RAG 和线性串联 Agent 普遍存在三个痛点：
 
-1. 🔥 **Context Bloat & Signal Dilution** — Multi-source retrieval dumps long documents into prompts, burying key facts in noise.
-2. 👻 **Pseudo-Citations & Hallucination Drift** — Models cite real `[E*]` IDs whose underlying text does not actually support the generated claim.
-3. 📊 **Unreproducible Benchmarks** — Many agent demos lack controlled baselines, semantic entailment checks, or statistical significance intervals.
+1. 🔥 **上下文膨胀与噪声淹没** —— 多路检索把大段原文直接塞进 Prompt，关键事实被稀释。
+2. 👻 **伪引用与幻觉漂移** —— 模型生成了看似存在的 `[E*]` 引用编号，但原文片段并不真正支持该断言。
+3. 📊 **缺少严谨消融评测** —— 只看几个 Demo 案例，缺少单智能体基线、语义蕴含门禁与统计显著性检验。
 
-`DeepResearch-Multi-Agent` builds a clean, testable, end-to-end research pipeline with **offline deterministic CI support** (`MockLLMClient` + `LocalBM25Search`) and **zero-code switching** to live models (Qwen / DeepSeek / OpenAI-compatible).
+`DeepResearch-Multi-Agent` 从零构建了可单测、可复现的多智能体深度研究框架：既支持**零密钥离线 CI 验证**（`MockLLMClient` + `LocalBM25Search`），也可通过 YAML **零源码修改切换真实大模型**（Qwen / DeepSeek / OpenAI 兼容接口）。
 
 ---
 
-## 💡 Architecture & Workflow
+## 💡 架构与工作流
 
-### Six Core Modules
+### 六大核心模块
 
-| Module | Responsibility | Key Techniques |
+| 模块 | 职责 | 核心实现 |
 |---|---|---|
-| 🎛️ **Orchestrator** (`orchestrator.py`) | Topological concurrent execution | Kahn cycle guard, wave-based `asyncio.gather`, `asyncio.Semaphore`, task & global timeouts |
-| 🗺️ **Planner** (`agents/planner.py`) | Research task decomposition | Structured JSON DAG (`depends_on`), parallelizable sub-tasks + synthesis nodes |
-| 🧠 **Shared Memory** (`memory.py`, `embeddings.py`) | Cross-agent deduplicated store | SQLite + NumPy vectors (`qwen3.7-text-embedding-flash` / hash fallback), polarity conflict check (`>= 0.45`) before dedup (`>= 0.85`), `clear()` session isolation |
-| 🗜️ **Compressor** (`compressor.py`) | Bounded high-signal context | **L1** batched vector filter + `qwen3.7-text-rerank` → **L2** iterative TextRank → **L3** verbatim `quote` preservation |
-| 🛡️ **Semantic Verifier** (`agents/verifier.py`) | Two-stage citation gate | Structural ID check + LLM Semantic NLI Entailment (`verify_semantic`), triggering targeted re-search on failure |
-| ⚔️ **Red-Blue + Polish** (`agents/adversarial.py`, `writer.py`) | Active hallucination suppression | Red critique → Blue `ADD/DELETE/MODIFY/VERIFY` with oscillation guard → `WriterAgent.polish` + unified `red_blue_diff` |
+| 🎛️ **Orchestrator** (`orchestrator.py`) | DAG 拓扑并发调度 | Kahn 算法环检测、分波次 `asyncio.gather`、`asyncio.Semaphore` 限流、单任务/全局超时降级 |
+| 🗺️ **Planner** (`agents/planner.py`) | 复杂问题拆解 | 输出结构化 JSON DAG（`depends_on` 依赖），区分可并行子研究与汇总节点 |
+| 🧠 **Shared Memory** (`memory.py`, `embeddings.py`) | 跨 Agent 共享去重记忆 | SQLite + NumPy 向量（`qwen3.7-text-embedding-flash` / 哈希兜底），先检极性矛盾（`>= 0.45`）再判重（`>= 0.85`），支持 `clear()` 会话隔离 |
+| 🗜️ **Compressor** (`compressor.py`) | 有界高信噪比压缩 | **L1** 批量向量粗筛 + `qwen3.7-text-rerank` → **L2** 迭代式 TextRank → **L3** 原文 `quote` 强保留 |
+| 🛡️ **Semantic Verifier** (`agents/verifier.py`) | 两级引用门禁 | ID 存在性结构校验 + 语义蕴含 NLI 核验（`verify_semantic`），未达标触发定向 Re-search 返工 |
+| ⚔️ **Red-Blue + Polish** (`agents/adversarial.py`, `writer.py`) | 主动对抗降噪 | Red 审查 → Blue 执行 `ADD/DELETE/MODIFY/VERIFY` + 震荡停机 → `WriterAgent.polish` 保留章节并输出 `red_blue_diff` |
 
-### End-to-End Pipeline
+### 全链路数据流
 
 ```mermaid
 flowchart TD
-    Q["🎯 Research Question"] --> P["🗺️ PlannerAgent: DAG Decomposition"]
-    P --> O["🎛️ DAGOrchestrator: Kahn Check + Semaphore Waves"]
-    O --> R["🤖 Parallel Researchers"]
+    Q["🎯 研究问题"] --> P["🗺️ PlannerAgent: DAG 任务拆解"]
+    P --> O["🎛️ DAGOrchestrator: Kahn 环校验 + Semaphore 并发"]
+    O --> R["🤖 并发 ResearcherAgents"]
     R --> S1["🌐 Wikipedia (prop=extracts)"]
-    R --> S2["📄 arXiv Atom API"]
+    R --> S2["📄 arXiv Atom 论文"]
     R --> S3["📚 Local BM25 / Tavily"]
-    S1 & S2 & S3 --> M[("🧠 SharedMemoryStore: SQLite + Vector Dedup & Conflict Check")]
-    M --> C["🗜️ ContextCompressor: L1 Embed/Rerank → L2 TextRank → L3 Quote"]
-    C --> W["📝 WriterAgent: Structured Markdown + Claims"]
-    W --> V{"🛡️ VerifierAgent: Structural + Semantic NLI Gate"}
-    V -->|"Support Rate < 0.80"| RW["🔁 Targeted Re-search"]
+    S1 & S2 & S3 --> M[("🧠 SharedMemoryStore: SQLite + 向量去重与矛盾检测")]
+    M --> C["🗜️ ContextCompressor: L1 向量/重排 → L2 TextRank → L3 原文引文"]
+    C --> W["📝 WriterAgent: 结构化报告 + Claims"]
+    W --> V{"🛡️ VerifierAgent: 结构 + 语义 NLI 门禁"}
+    V -->|"支持率 < 0.80"| RW["🔁 定向 Re-search 返工"]
     RW --> M
-    V -->|"Pass"| RB["⚔️ Red-Blue Adversarial Loop (Oscillation Guard)"]
-    RB --> PL["✨ WriterAgent.polish: Prose Preservation + References"]
-    PL --> F["📤 Final Report + Before/After Diff + JSON Trace"]
+    V -->|"通过"| RB["⚔️ Red-Blue 对抗审查循环（带震荡检测）"]
+    RB --> PL["✨ WriterAgent.polish: 章节润色与参考文献保留"]
+    PL --> F["📤 最终报告 + 审查前后 Diff + 全量 JSON 轨迹"]
 ```
 
 ---
 
-## ✨ Engineering Highlights
+## ✨ 核心工程亮点
 
-### 1. Polarity-Aware Shared Memory (Catching Contradictions Before Deduplicating)
-> Naive cosine deduplication silently discards contradictory evidence when two sources share high lexical overlap.
+### 1. 先检矛盾再去重的共享记忆（避免对立证据被静默吞掉）
+> 如果仅按余弦相似度去重，两条用词相近但结论相反的证据会被误判为重复而丢失。
 
-- Canonicalizes URLs via `normalize_url` (lowercasing scheme/host, stripping `www.`, fragments, and `utm_*` tracking parameters).
-- Evaluates negation/polarity conflicts (`>= 0.45` similarity) **before** deduplicating (`>= 0.85`), ensuring conflicting claims are flagged and preserved for downstream verification.
+- 通过 `normalize_url` 统一链接格式（小写协议与域名、去 `www.`、去锚点与 `utm_*` 跟踪参数）。
+- 写入前先在 `>= 0.45` 相似度区间做极性/否定词矛盾检测，再在 `>= 0.85` 做冗余去重，确保冲突证据被完整保留给下游核验。
 
-### 2. Two-Stage Citation Gate: Structural + Semantic NLI
-> Checking only whether `[E1]` exists in memory misses pseudo-citations where a source exists but does not entail the claim.
+### 2. 结构存在性 + 语义蕴含 NLI 双重引用门禁
+> 仅检查 `[E1]` 是否存在于记忆库中，无法拦截“URL 存在但内容其实不支持结论”的伪引用。
 
-- **Stage A (`verify`)**: Verifies every `Claim` cites valid evidence IDs in `SharedMemoryStore`.
-- **Stage B (`verify_semantic`)**: Batches grounded `(Claim, Evidence.snippet)` pairs through fast NLI entailment checks, rejecting unsupported attributions back to targeted re-search or Red-Blue repair.
+- **第一道门（`verify`）**：校验每条 `Claim` 引用的 `[E*]` 均真实存在于 `SharedMemoryStore`。
+- **第二道门（`verify_semantic`）**：将已入库的 `(Claim, Evidence.snippet)` 批量送入 NLI 蕴含判定，剔除或打回语义不成立的伪引用。
 
-### 3. Strong/Fast Model & Retrieval Routing via YAML
+### 3. 配置驱动的强弱模型与检索路由
 ```yaml
 # configs/qwen_hybrid.yaml
 llm:
   provider: "openai_compatible"
   base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
   api_key_env: "QWEN_API_KEY"
-  strong_model: "qwen-plus-latest" # DAG Planner, Red Agent, Judge
-  fast_model: "qwen-flash"         # Parallel Researchers, Writer, Semantic NLI
+  strong_model: "qwen-plus-latest" # 负责 DAG Planner、Red Agent 与 Judge
+  fast_model: "qwen-flash"         # 负责并发 Researcher、Writer 与语义 NLI
 
 search:
-  backend: "multi"                 # Concurrent Wikipedia (extracts) + arXiv
+  backend: "multi"                 # Wikipedia (extracts) + arXiv 并发检索
 
 retrieval:
-  embedding_provider: "dashscope"  # qwen3.7-text-embedding-flash (batched + cached)
+  embedding_provider: "dashscope"  # qwen3.7-text-embedding-flash（分批编码 + 缓存）
   rerank_provider: "dashscope"     # qwen3.7-text-rerank
 ```
 
 ---
 
-## ⚔️ Red-Blue Before / After Showcase
+## ⚔️ Red-Blue 审查前后对比展示
 
-On live multi-source research (`"How does Retrieval-Augmented Generation (RAG) reduce hallucinations in Large Language Models?"`), the Red-Blue loop detected **4** ungrounded/redundant items (`red_findings_before = 4 → red_findings_after = 0`), pruned an ungrounded assertion (`Generative Misinterpretation`), and preserved full multi-section prose with `1.0` (`3/3`) citation support:
+在真实多源检索题（*“RAG 如何减少大模型幻觉？”*）中，Red-Blue 对抗审查共检出 **4** 处未充分支撑或冗余项（`red_findings_before = 4 → red_findings_after = 0`），精确删除无引用的 `Generative Misinterpretation` 断言与未引用参考文献 `[E3]`，同时通过 `WriterAgent.polish` 完整保留多级章节排版，最终实现 **`1.0`（`3/3`）** 结构+语义双门禁通过：
 
 <details>
-<summary><b>Click to expand real Before / After unified diff</b></summary>
+<summary><b>点击展开真实审查前后 Diff（来自实测输出）</b></summary>
 
 ```diff
 --- before_red_blue.md
 +++ after_red_blue.md
 @@ -1,13 +1,12 @@
  ## Overview
--Retrieval-Augmented Generation (RAG) reduces hallucinations in Large Language Models (LLMs) by shifting the epistemic foundation of generation from internal parametric knowledge to external, verifiable evidence. This architectural reconfiguration aims to ground LLM outputs in retrieved documents, thereby constraining responses to factual content derived from a knowledge base rather than unverified model parameters [E1][E2]. However, this mitigation is not absolute and depends critically on retrieval quality, query formulation, and system design.
-+Retrieval-Augmented Generation (RAG) reduces hallucinations in Large Language Models (LLMs) by shifting reliance from internal parametric knowledge to external evidence mediation. This architectural reconfiguration aims to ground LLM outputs in retrieved documents, thereby constraining responses to factual content derived from a knowledge base rather than unverified model parameters [E1][E2].
+-Retrieval-Augmented Generation (RAG) reduces hallucinations in Large Language Models (LLMs) by shifting the epistemic foundation of generation from internal parametric knowledge to external, verifiable evidence... However, this mitigation is not absolute and depends critically on retrieval quality, query formulation, and system design.
++Retrieval-Augmented Generation (RAG) reduces hallucinations in Large Language Models (LLMs) by shifting reliance from internal parametric knowledge to external evidence mediation...
  
  ## Core Mechanisms
- RAG mitigates hallucinations through a two-stage process: (1) retrieval of relevant documents from an external knowledge base using a retriever, and (2) generation of answers conditioned on the retrieved context. By anchoring responses in externally sourced information, RAG reduces reliance on potentially inaccurate or fabricated internal knowledge [E1][E2]. The core idea is that if the LLM generates based on a reliable document, the likelihood of hallucination decreases—provided the retrieved content is accurate and relevant.
+-- **Generative Misinterpretation**: Even when relevant documents are retrieved, the LLM may misinterpret, overgeneralize, or fabricate content during generation...
++（已删除缺少 [E*] 证据支撑的断言）
  
- However, the effectiveness of this mechanism hinges on several factors:
--- **Query Quality**: Vague or ambiguous queries lead to retrieval of irrelevant or low-quality documents, undermining accuracy even with a high-quality knowledge base [E2].
--- **Retriever Performance**: As corpus size increases, retrieval noise and low-relevance documents degrade performance, contributing to hallucinations [E1].
--- **Generative Misinterpretation**: Even when relevant documents are retrieved, the LLM may misinterpret, overgeneralize, or fabricate content during generation, especially if the context is ambiguous or incomplete.
-+- **Query Quality**: Vague or ambiguous queries can lead to retrieval of irrelevant or low-quality documents, undermining RAG's ability to mitigate hallucinations [E2].
-+- **Retriever Performance**: Retrieval noise and low-relevance documents, especially in large-scale corpora, degrade RAG performance and contribute to hallucinations [E1].
- 
- ## Empirical Evidence & Limitations
- Empirical support for RAG’s role in reducing hallucinations is limited but suggestive. Two key studies provide indirect validation:
-@@ -24,4 +23,3 @@
  ## References
  - [E1] Blended RAG: Improving RAG Accuracy with Semantic Search and Hybrid Query-Based Retrievers (arXiv:2404.07220v2)
  - [E2] Optimizing Query Generation for Enhanced Document Retrieval in RAG (arXiv:2407.12325v1)
@@ -148,66 +139,66 @@ On live multi-source research (`"How does Retrieval-Augmented Generation (RAG) r
 
 ---
 
-## 📊 Empirical Ablation Results
+## 📊 消融实验结果
 
-### Experiment A — Red-Blue Review Ablation (`n = 6`, Structural Gate, Qwen + Wiki/arXiv)
+### 实验 A：Red-Blue 对抗审查消融（6 题，结构门禁，Qwen + Wiki/arXiv）
 
-| Arm | Citation Gate Pass Rate | Mean Support Rate (95% CI) | LLM-as-Judge (1–5) | Avg Tokens | Avg Latency (s) |
+| 实验组 | 门禁通过率 | 平均引用支持率（95% CI） | LLM-as-Judge（1–5） | 平均 Token | 平均耗时（s） |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | `no_red_blue` | `0.8333` (5/6) | `0.8125` (`[0.4792, 1.0]`) | `3.5167` | `15,073.5` | **`109.02`** |
 | `full_red_blue` | **`1.0000` (6/6)** | **`1.0000`** (`[1.0, 1.0]`) | **`3.7033`** | **`14,254.3`** | `115.57` |
 
-- **Support Rate Effect Size**: **`Cohen's d = 0.661`** (with only `+6.55s` latency overhead).
+- **引用支持率效应量**：**`Cohen's d = 0.661`**（平均仅增加 `+6.55s` 耗时）。
 
-### Experiment B — 4-Way Ablation (`n = 6`, Semantic NLI + Qwen3.7 Embed/Rerank)
+### 实验 B：四路全量消融（6 题，语义 NLI + Qwen3.7 向量与重排）
 
-| Arm | Pass Rate | Mean Support Rate | Concept Recall | Avg Evidences | Avg Tokens | Judge (1–5) |
+| 实验组 | 通过率 | 平均引用支持率 | 客观概念召回率 | 平均证据数 | 平均 Token | Judge（1–5） |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `react_baseline` | **`0.8333`** | **`0.8333`** | `0.7000` | `3.00` | **`1,810.2`** | `3.1600` |
 | `dag_no_compress` | `0.3333` | `0.7500` | `0.9000` | **`11.33`** | `28,696.0` | **`4.1133`** |
 | `dag_no_red_blue` | `0.0000` | `0.3958` | `0.8333` | `8.33` | `27,021.2` | `3.7333` |
 | `full` | `0.3333` | `0.4000` | **`0.9333`** | `1.00` | `13,676.8` | `3.1433` |
 
-- **Concept Recall Effect Size (`full` vs `react_baseline`)**: **`Cohen's d = 0.9579`** (`0.7000 → 0.9333`).
-- Turning on strict `verify_semantic` NLI exposed pseudo-citations hidden by structural checks, while external arXiv/Wikipedia rate-limiting during the 65-minute 24-run sweep caused `evidences = 0` on 3 later questions in `full`. Full breakdowns & per-question analysis are documented in [docs/EXPERIMENT_REPORT.md](docs/EXPERIMENT_REPORT.md).
+- **`full` 相比单智能体 `react_baseline`**：客观概念召回率从 `0.7000` 提升至 **`0.9333`**（**`Cohen's d = 0.9579`**）。
+- 完整逐题分析（含 65 分钟连续压测后段外部 arXiv/Wikipedia 接口限流导致部分题目 `evidences = 0` 的复盘）详见 [docs/EXPERIMENT_REPORT.md](docs/EXPERIMENT_REPORT.md)，同题全流程中文生成对比见 [docs/RAG_REPORT_COMPARISON_ZH.md](docs/RAG_REPORT_COMPARISON_ZH.md)。
 
 ---
 
-## 🖥️ Interactive FastAPI Workbench
+## 🖥️ FastAPI 交互式控制台
 
-Launch the built-in FastAPI dashboard to run live queries and inspect **Final Report**, **Before/After Diff**, **DAG & Agent Traces**, and **Evidences** in one place:
+内置单页 Web 控制台，可直接在浏览器中发起研究任务，并切换查看 **Final Report**、**Before/After Diff**、**DAG & Agent Traces** 与 **Evidences**：
 
 ```bash
 python scripts/serve_ui.py --port 8000
-# Open http://127.0.0.1:8000
+# 浏览器打开 http://127.0.0.1:8000
 ```
 
 ---
 
-## 🚀 Quick Start
+## 🚀 快速开始
 
 ```bash
-# 1. Clone & install dependencies
+# 1. 克隆项目并安装依赖
 git clone https://github.com/weiyuansuisuipingan/deepresearch-multi-agent.git
 cd deepresearch-multi-agent
 pip install -r requirements.txt
 
-# 2. Run offline unit tests (10/10, zero API keys required)
+# 2. 运行离线单元测试（10/10，无需 API Key）
 python -m pytest -v
 
-# 3. Run offline single-query demo + unified Before/After Diff
+# 3. 离线跑通单题研究 + 查看审查前后 Diff
 python scripts/run_research.py \
     --question "How does DAG planning with Semaphore concurrency improve DeepResearch efficiency?" \
     --show-diff
 
-# 4. Run live LLM + Wikipedia/arXiv research
-cp .env.example .env   # Add QWEN_API_KEY or DEEPSEEK_API_KEY
+# 4. 运行真实大模型 + Wikipedia/arXiv 并发多源研究
+cp .env.example .env   # 填入 QWEN_API_KEY 或 DEEPSEEK_API_KEY
 python scripts/run_research.py \
     --config configs/qwen_hybrid.yaml \
     --question "How does GRPO differ from PPO?" \
     --show-diff
 
-# 5. Run 4-way ablation evaluation (20-question suite in data/sample_eval.jsonl)
+# 5. 运行 4 路消融评测（20 题评测集位于 data/sample_eval.jsonl）
 python scripts/evaluate.py \
     --config configs/qwen_hybrid.yaml \
     --ablations react_baseline,dag_no_compress,dag_no_red_blue,full \
@@ -217,38 +208,38 @@ python scripts/evaluate.py \
 
 ---
 
-## 📁 Repository Structure
+## 📁 仓库结构
 
 ```text
 deepresearch-multi-agent/
-├── 📁 configs/                       # Model, retrieval & orchestrator YAML configs
-│   ├── default.yaml                  # Offline deterministic MockLLM + LocalBM25
-│   ├── qwen_hybrid.yaml              # Qwen strong/fast + Qwen3.7 Embed/Rerank + Wiki/arXiv
-│   ├── deepseek_multi.yaml           # DeepSeek + Wiki/arXiv multi-source
+├── 📁 configs/                       # 模型、检索与编排 YAML 配置
+│   ├── default.yaml                  # 离线确定性 MockLLM + LocalBM25
+│   ├── qwen_hybrid.yaml              # Qwen 强弱路由 + Qwen3.7 向量/重排 + Wiki/arXiv
+│   ├── deepseek_multi.yaml           # DeepSeek + Wiki/arXiv 多源检索
 │   └── deepseek_wiki.yaml            # DeepSeek + Wikipedia
 ├── 📁 data/
-│   ├── sample_corpus.jsonl           # Offline BM25 corpus
-│   └── sample_eval.jsonl             # 20 LLM research questions + reference keywords
+│   ├── sample_corpus.jsonl           # 离线 BM25 测试语料
+│   └── sample_eval.jsonl             # 20 道大模型研究评测集（含参考关键词）
 ├── 📁 docs/
-│   ├── ARCHITECTURE.md               # System diagram & engineering trade-offs
-│   ├── EXPERIMENT_REPORT.md          # Ablation tables & failure root-cause analysis
-│   └── RAG_REPORT_COMPARISON_ZH.md   # Full Chinese v1 vs v2 before/after comparison
+│   ├── ARCHITECTURE.md               # 系统架构图与工程取舍说明
+│   ├── EXPERIMENT_REPORT.md          # 消融实验数据与失败根因分析
+│   └── RAG_REPORT_COMPARISON_ZH.md   # 同题全流程中文生成对比
 ├── 📁 scripts/
-│   ├── run_research.py               # Single-query CLI (--show-diff, --persist-memory)
-│   ├── evaluate.py                   # 4-way ablation + Bootstrap 95% CI + Cohen's d + Judge
-│   └── serve_ui.py                   # FastAPI interactive workbench
+│   ├── run_research.py               # 单题研究 CLI（--show-diff, --persist-memory）
+│   ├── evaluate.py                   # 4 路消融 + Bootstrap 95% CI + Cohen's d + Judge
+│   └── serve_ui.py                   # FastAPI 交互式演示界面
 ├── 📁 src/deepresearch/
 │   ├── 📁 agents/                    # planner, researcher, writer, verifier, adversarial
-│   ├── compressor.py                 # L1 Embed/Rerank → L2 TextRank → L3 Quote
-│   ├── config.py                     # Pydantic config + .env loader
+│   ├── compressor.py                 # L1 向量/重排 → L2 TextRank → L3 原文引文
+│   ├── config.py                     # Pydantic 配置加载与 .env 读取
 │   ├── embeddings.py                 # HashingEmbedding, DashScopeEmbedding, DashScopeReranker
 │   ├── llm.py                        # OpenAICompatibleClient + MockLLMClient
-│   ├── memory.py                     # SharedMemoryStore (SQLite + NumPy dedup & conflict check)
-│   ├── orchestrator.py               # DAGOrchestrator (Kahn cycle guard + Semaphore)
+│   ├── memory.py                     # SharedMemoryStore（SQLite + NumPy 去重与矛盾检测）
+│   ├── orchestrator.py               # DAGOrchestrator（Kahn 环检测 + Semaphore）
 │   ├── pipeline.py                   # DeepResearchPipeline + SingleAgentReActBaseline
-│   ├── schemas.py                    # Pydantic data contracts
+│   ├── schemas.py                    # Pydantic 数据契约
 │   └── search.py                     # LocalBM25, Wikipedia (extracts), arXiv, MultiSource, Tavily
-├── 📁 tests/                         # 10 offline unit tests
+├── 📁 tests/                         # 10 个离线单元测试
 ├── .env.example
 ├── .gitignore
 ├── LICENSE
@@ -256,6 +247,6 @@ deepresearch-multi-agent/
 └── requirements.txt
 ```
 
-## 📄 License
+## 📄 开源协议
 
-Released under the [MIT License](LICENSE).
+本项目基于 [MIT License](LICENSE) 开源。
