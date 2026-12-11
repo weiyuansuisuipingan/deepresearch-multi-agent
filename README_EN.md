@@ -91,26 +91,11 @@ flowchart TD
 - **Stage B (`verify_semantic`)**: Batches grounded `(Claim, Evidence.snippet)` pairs through fast NLI entailment checks, rejecting unsupported attributions back to targeted re-search or Red-Blue repair.
 
 ### 3. Strong/Fast & Heterogeneous Red-Blue Model Routing via YAML
-```yaml
-# configs/heterogeneous_adversarial.yaml
-llm:
-  provider: "openai_compatible"
-  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-  api_key_env: "QWEN_API_KEY"
-  strong_model: "qwen-plus-latest" # DAG Planner & Judge
-  fast_model: "qwen-flash"         # Parallel Researchers, Writer, Semantic NLI
-  red_model: "deepseek-chat"       # Cross-family Red Agent (anti-echo-chamber)
-  red_base_url: "https://api.deepseek.com/v1"
-  red_api_key_env: "DEEPSEEK_API_KEY"
-  blue_model: "qwen-plus-latest"   # Evidence-constrained Blue Agent
+> Hot-swap model providers and role mappings via `configs/*.yaml` + `.env` with zero code changes to avoid single-family blind spots:
 
-search:
-  backend: "multi"                 # Concurrent Wikipedia (zh/en extracts) + arXiv
-
-retrieval:
-  embedding_provider: "dashscope"  # qwen3.7-text-embedding-flash (batched + cached)
-  rerank_provider: "dashscope"     # qwen3.7-text-rerank
-```
+- **Strong / Fast Tiering**: Decouples `strong` (DAG planning / Judge) from `fast` (parallel researchers / Writer / semantic NLI) to balance reasoning quality and latency.
+- **Cross-Family Red-Blue Routing**: `red` and `blue` accept independent endpoints and API keys (e.g., `configs/heterogeneous_adversarial.yaml` pairs DeepSeek as the Red reviewer with Qwen as the evidence-constrained Blue reviser).
+- **Ready-to-Run Presets**: Includes `heterogeneous_adversarial.yaml`, `qwen_hybrid.yaml`, `deepseek_multi.yaml`, and offline `default.yaml`, switchable from CLI or the Web UI dropdown.
 
 ---
 

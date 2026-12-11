@@ -91,26 +91,11 @@ flowchart TD
 - **第二道门（`verify_semantic`）**：将已入库的 `(Claim, Evidence.snippet)` 批量送入 NLI 蕴含判定，剔除或打回语义不成立的伪引用。
 
 ### 3. 配置驱动的强弱与异构红蓝模型路由
-```yaml
-# configs/heterogeneous_adversarial.yaml
-llm:
-  provider: "openai_compatible"
-  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-  api_key_env: "QWEN_API_KEY"
-  strong_model: "qwen-plus-latest" # 负责 DAG Planner 与 Judge
-  fast_model: "qwen-flash"         # 负责并发 Researcher、Writer 与语义 NLI
-  red_model: "deepseek-chat"       # 异构 Red Agent（跨模型家族防同源盲区）
-  red_base_url: "https://api.deepseek.com/v1"
-  red_api_key_env: "DEEPSEEK_API_KEY"
-  blue_model: "qwen-plus-latest"   # 受证据约束的 Blue Agent 修订模型
+> 通过 `configs/*.yaml` + `.env` 零源码修改热切换后端与角色分工，防止同模型家族的审查盲区：
 
-search:
-  backend: "multi"                 # Wikipedia (zh/en extracts) + arXiv 并发检索
-
-retrieval:
-  embedding_provider: "dashscope"  # qwen3.7-text-embedding-flash（分批编码 + 缓存）
-  rerank_provider: "dashscope"     # qwen3.7-text-rerank
-```
+- **强弱分层**：`strong`（DAG 规划 / Judge）与 `fast`（并发摘要 / 写作 / 语义 NLI）解耦，兼顾推理深度与端到端延迟。
+- **红蓝异构对抗**：`red` 与 `blue` 独立配置端点与 Key（如 `configs/heterogeneous_adversarial.yaml` 中以 DeepSeek 担任 Red 挑刺、Qwen 担任受记忆约束的 Blue 修订）。
+- **多档预设开箱即用**：内置 `heterogeneous_adversarial.yaml`（异构对抗）、`qwen_hybrid.yaml`（Qwen 混合）、`deepseek_multi.yaml`（DeepSeek 多源）及 `default.yaml`（离线 Mock），支持在命令行或 Web 控制台一键切换。
 
 ---
 
