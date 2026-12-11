@@ -109,7 +109,7 @@ class WriterAgent:
             data = parse_json_payload(resp.content)
             polished = data.get("markdown_report", "").strip()
             if polished:
-                if "## References" not in polished and evidences:
+                if "## References" not in polished and "## 参考文献" not in polished and evidences:
                     used_ids = {eid for c in claims for eid in c.evidence_ids}
                     ref_lines = ["", "## References", ""]
                     for ev in evidences:

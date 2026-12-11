@@ -247,7 +247,11 @@ function showTab(name, tabEl) {
       return `<span class="diff-ctx">${esc(l)}</span>`;
     }).join('');
     p.innerHTML = `
-      <h3 style="margin-top:0">Red Agent 审查发现（${finalReport.red_findings_before} → ${finalReport.red_findings_after}）</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0">Red-Blue 审查发现（${finalReport.red_findings_before} → ${finalReport.red_findings_after}）</h3>
+        ${finalReport.red_model_used ? `<span class="badge err">Red 模型: ${esc(finalReport.red_model_used)}</span>` : ''}
+        ${finalReport.blue_model_used ? `<span class="badge run">Blue 模型: ${esc(finalReport.blue_model_used)}</span>` : ''}
+      </div>
       ${findingsHtml}
       <h3>Unified Diff（审查前 vs 审查后）</h3>
       <div class="diff-box">${diffLines}</div>
@@ -386,8 +390,10 @@ async def api_configs():
     load_dotenv_file()
     has_qwen = bool(os.getenv("QWEN_API_KEY", "").strip())
     has_ds = bool(os.getenv("DEEPSEEK_API_KEY", "").strip())
+    has_both = has_qwen and has_ds
     configs = [
-        {"path": "configs/qwen_hybrid.yaml", "label": "Qwen 强弱混合 + Wiki/arXiv + Qwen3.7 向量/重排", "recommended": has_qwen},
+        {"path": "configs/heterogeneous_adversarial.yaml", "label": "异构红蓝对抗：Qwen × DeepSeek + Wiki/arXiv + Qwen3.7 向量/重排", "recommended": has_both},
+        {"path": "configs/qwen_hybrid.yaml", "label": "Qwen 强弱混合 + Wiki/arXiv + Qwen3.7 向量/重排", "recommended": has_qwen and not has_both},
         {"path": "configs/deepseek_multi.yaml", "label": "DeepSeek + Wiki/arXiv 并发多源", "recommended": (not has_qwen) and has_ds},
         {"path": "configs/default.yaml", "label": "离线 Mock + 本地 BM25（零成本秒级演示）", "recommended": (not has_qwen) and (not has_ds)},
     ]

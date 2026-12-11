@@ -117,6 +117,8 @@ class ResearchReport(BaseModel):
     red_blue_rounds_executed: int = 0
     red_findings_before: int = 0
     red_findings_after: int = 0
+    red_model_used: str = ""
+    blue_model_used: str = ""
     red_findings: list[RedTeamFinding] = Field(default_factory=list)
     total_prompt_tokens: int = 0
     total_completion_tokens: int = 0

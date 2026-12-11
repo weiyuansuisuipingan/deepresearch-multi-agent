@@ -35,6 +35,12 @@ class LLMConfig(BaseModel):
     strong_api_key_env: str | None = None
     fast_base_url: str | None = None
     fast_api_key_env: str | None = None
+    red_model: str | None = None
+    red_base_url: str | None = None
+    red_api_key_env: str | None = None
+    blue_model: str | None = None
+    blue_base_url: str | None = None
+    blue_api_key_env: str | None = None
     temperature: float = 0.2
     timeout_seconds: float = 60.0
 

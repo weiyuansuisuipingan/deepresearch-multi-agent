@@ -9,7 +9,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Asyncio](https://img.shields.io/badge/Concurrency-asyncio%20%2B%20DAG-orange?style=flat-square)](src/deepresearch/orchestrator.py)
-[![Tests](https://img.shields.io/badge/Tests-10%2F10%20Passed-2ea44f?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-11%2F11%20Passed-2ea44f?style=flat-square)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 [Quick Start](#-quick-start) · [Architecture](#-architecture) · [Core Highlights](#-engineering-highlights) · [Red-Blue Diff](#-red-blue-before--after-showcase) · [Benchmarks](#-empirical-ablation-results) · [Web UI](#-interactive-fastapi-workbench)
@@ -90,18 +90,22 @@ flowchart TD
 - **Stage A (`verify`)**: Verifies every `Claim` cites valid evidence IDs in `SharedMemoryStore`.
 - **Stage B (`verify_semantic`)**: Batches grounded `(Claim, Evidence.snippet)` pairs through fast NLI entailment checks, rejecting unsupported attributions back to targeted re-search or Red-Blue repair.
 
-### 3. Strong/Fast Model & Retrieval Routing via YAML
+### 3. Strong/Fast & Heterogeneous Red-Blue Model Routing via YAML
 ```yaml
-# configs/qwen_hybrid.yaml
+# configs/heterogeneous_adversarial.yaml
 llm:
   provider: "openai_compatible"
   base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
   api_key_env: "QWEN_API_KEY"
-  strong_model: "qwen-plus-latest" # DAG Planner, Red Agent, Judge
+  strong_model: "qwen-plus-latest" # DAG Planner & Judge
   fast_model: "qwen-flash"         # Parallel Researchers, Writer, Semantic NLI
+  red_model: "deepseek-chat"       # Cross-family Red Agent (anti-echo-chamber)
+  red_base_url: "https://api.deepseek.com/v1"
+  red_api_key_env: "DEEPSEEK_API_KEY"
+  blue_model: "qwen-plus-latest"   # Evidence-constrained Blue Agent
 
 search:
-  backend: "multi"                 # Concurrent Wikipedia (extracts) + arXiv
+  backend: "multi"                 # Concurrent Wikipedia (zh/en extracts) + arXiv
 
 retrieval:
   embedding_provider: "dashscope"  # qwen3.7-text-embedding-flash (batched + cached)
@@ -223,6 +227,7 @@ python scripts/evaluate.py \
 deepresearch-multi-agent/
 ├── 📁 configs/                       # Model, retrieval & orchestrator YAML configs
 │   ├── default.yaml                  # Offline deterministic MockLLM + LocalBM25
+│   ├── heterogeneous_adversarial.yaml # Cross-family Qwen × DeepSeek Red-Blue config
 │   ├── qwen_hybrid.yaml              # Qwen strong/fast + Qwen3.7 Embed/Rerank + Wiki/arXiv
 │   ├── deepseek_multi.yaml           # DeepSeek + Wiki/arXiv multi-source
 │   └── deepseek_wiki.yaml            # DeepSeek + Wikipedia

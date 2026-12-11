@@ -265,15 +265,19 @@ class DeepResearchPipeline:
         rb_rounds = 0
         findings_before = 0
         findings_after = 0
+        red_model_used = ""
+        blue_model_used = ""
         all_findings: list[RedTeamFinding] = []
         if enable_red_blue:
             prev_count = None
             for r in range(1, self.config.orchestrator.max_red_blue_rounds + 1):
                 _log(f"Stage 5: Red-Blue adversarial review round {r}...")
-                _emit({"type": "stage", "stage": 5, "label": f"Red-Blue 对抗审查第 {r} 轮..."})
-                findings, p_tok, c_tok = await self.adversarial.red_attack(question, md_report, claims)
+                _emit({"type": "stage", "stage": 5, "label": f"Red-Blue 异构对抗审查第 {r} 轮..."})
+                findings, p_tok, c_tok, r_model = await self.adversarial.red_attack(question, md_report, claims)
                 total_p += p_tok
                 total_c += c_tok
+                if r_model:
+                    red_model_used = r_model
                 if r == 1:
                     findings_before = len(findings)
                     all_findings = list(findings)
@@ -291,7 +295,11 @@ class DeepResearchPipeline:
                     )
                     break
                 prev_count = len(findings)
-                claims = self.adversarial.blue_repair(claims, findings)
+                claims, bp, bc, b_model = await self.adversarial.blue_repair(question, claims, findings)
+                total_p += bp
+                total_c += bc
+                if b_model:
+                    blue_model_used = b_model
                 verification, vp, vc = await self._verify_claims(claims)
                 total_p += vp
                 total_c += vc
@@ -302,10 +310,17 @@ class DeepResearchPipeline:
                     TraceEvent(
                         step="red_blue_round",
                         agent="AdversarialReviewAgent",
-                        detail=f"Round {r}: {len(findings)} findings repaired & polished.",
+                        detail=f"Round {r}: Red({red_model_used or 'default'}) found {len(findings)}, Blue({blue_model_used or 'default'}) repaired & polished.",
+                        metadata={"red_model": red_model_used, "blue_model": blue_model_used},
                     )
                 )
-                _emit({"type": "red_blue_done", "round": r, "findings": len(findings)})
+                _emit({
+                    "type": "red_blue_done",
+                    "round": r,
+                    "findings": len(findings),
+                    "red_model": red_model_used,
+                    "blue_model": blue_model_used,
+                })
 
         verification, vp, vc = await self._verify_claims(claims)
         total_p += vp
@@ -328,6 +343,8 @@ class DeepResearchPipeline:
             red_blue_rounds_executed=rb_rounds,
             red_findings_before=findings_before,
             red_findings_after=findings_after,
+            red_model_used=red_model_used,
+            blue_model_used=blue_model_used,
             red_findings=all_findings,
             total_prompt_tokens=total_p,
             total_completion_tokens=total_c,

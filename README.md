@@ -9,7 +9,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Asyncio](https://img.shields.io/badge/并发编排-asyncio%20%2B%20DAG-orange?style=flat-square)](src/deepresearch/orchestrator.py)
-[![Tests](https://img.shields.io/badge/Tests-10%2F10%20Passed-2ea44f?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-11%2F11%20Passed-2ea44f?style=flat-square)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 [快速开始](#-快速开始) · [架构与模块](#-架构与工作流) · [技术亮点](#-核心工程亮点) · [审查 Diff 展示](#-red-blue-审查前后对比展示) · [消融实验](#-消融实验结果) · [Web 控制台](#-fastapi-交互式控制台)
@@ -90,18 +90,22 @@ flowchart TD
 - **第一道门（`verify`）**：校验每条 `Claim` 引用的 `[E*]` 均真实存在于 `SharedMemoryStore`。
 - **第二道门（`verify_semantic`）**：将已入库的 `(Claim, Evidence.snippet)` 批量送入 NLI 蕴含判定，剔除或打回语义不成立的伪引用。
 
-### 3. 配置驱动的强弱模型与检索路由
+### 3. 配置驱动的强弱与异构红蓝模型路由
 ```yaml
-# configs/qwen_hybrid.yaml
+# configs/heterogeneous_adversarial.yaml
 llm:
   provider: "openai_compatible"
   base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
   api_key_env: "QWEN_API_KEY"
-  strong_model: "qwen-plus-latest" # 负责 DAG Planner、Red Agent 与 Judge
+  strong_model: "qwen-plus-latest" # 负责 DAG Planner 与 Judge
   fast_model: "qwen-flash"         # 负责并发 Researcher、Writer 与语义 NLI
+  red_model: "deepseek-chat"       # 异构 Red Agent（跨模型家族防同源盲区）
+  red_base_url: "https://api.deepseek.com/v1"
+  red_api_key_env: "DEEPSEEK_API_KEY"
+  blue_model: "qwen-plus-latest"   # 受证据约束的 Blue Agent 修订模型
 
 search:
-  backend: "multi"                 # Wikipedia (extracts) + arXiv 并发检索
+  backend: "multi"                 # Wikipedia (zh/en extracts) + arXiv 并发检索
 
 retrieval:
   embedding_provider: "dashscope"  # qwen3.7-text-embedding-flash（分批编码 + 缓存）
@@ -214,6 +218,7 @@ python scripts/evaluate.py \
 deepresearch-multi-agent/
 ├── 📁 configs/                       # 模型、检索与编排 YAML 配置
 │   ├── default.yaml                  # 离线确定性 MockLLM + LocalBM25
+│   ├── heterogeneous_adversarial.yaml # Qwen × DeepSeek 异构红蓝对抗配置
 │   ├── qwen_hybrid.yaml              # Qwen 强弱路由 + Qwen3.7 向量/重排 + Wiki/arXiv
 │   ├── deepseek_multi.yaml           # DeepSeek + Wiki/arXiv 多源检索
 │   └── deepseek_wiki.yaml            # DeepSeek + Wikipedia

@@ -1,0 +1,51 @@
+# Heterogeneous Cross-Family Adversarial DeepResearch Config
+# Planner/Judge: qwen-plus-latest | Researchers/Writer/NLI: qwen-flash
+# Red Agent (Critique): deepseek-chat (DeepSeek) | Blue Agent (Repair): qwen-plus-latest (Qwen)
+# Reads QWEN_API_KEY & DEEPSEEK_API_KEY automatically from .env
+
+llm:
+  provider: "openai_compatible"
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  api_key_env: "QWEN_API_KEY"
+  strong_model: "qwen-plus-latest"
+  fast_model: "qwen-flash"
+  red_model: "deepseek-chat"
+  red_base_url: "https://api.deepseek.com/v1"
+  red_api_key_env: "DEEPSEEK_API_KEY"
+  blue_model: "qwen-plus-latest"
+  blue_base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  blue_api_key_env: "QWEN_API_KEY"
+  temperature: 0.2
+  timeout_seconds: 120.0
+
+search:
+  backend: "multi"                 # Concurrent Wikipedia (zh/en extracts) + arXiv
+  corpus_path: "data/sample_corpus.jsonl"
+  top_k: 4
+  timeout_seconds: 15.0
+
+retrieval:
+  embedding_provider: "dashscope"
+  embedding_model: "qwen3.7-text-embedding-flash"
+  rerank_provider: "dashscope"
+  rerank_model: "qwen3.7-text-rerank"
+  api_key_env: "QWEN_API_KEY"
+
+orchestrator:
+  max_concurrency: 3
+  task_timeout_seconds: 90.0
+  global_timeout_seconds: 300.0
+  max_replan_rounds: 2
+  max_red_blue_rounds: 2
+  min_citation_support_rate: 0.80
+  enable_semantic_verify: true
+
+memory:
+  db_path: "outputs/shared_memory.db"
+  dedup_similarity_threshold: 0.85
+
+compressor:
+  enabled: true
+  l1_top_k: 8
+  l2_top_sentences: 5
+  max_context_chars: 6000

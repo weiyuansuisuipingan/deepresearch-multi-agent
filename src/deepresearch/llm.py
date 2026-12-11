@@ -1,4 +1,4 @@
-"""Async LLM client with strong/fast model routing, token accounting, and offline Mock mode."""
+"""Async LLM client with strong/fast/red/blue model routing, token accounting, and offline Mock mode."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from typing import Literal, Protocol
 import httpx
 
 from deepresearch.config import LLMConfig
+
+ModelTier = Literal["strong", "fast", "red", "blue"]
 
 
 @dataclass
@@ -25,7 +27,7 @@ class LLMClient(Protocol):
         self,
         system_prompt: str,
         user_prompt: str,
-        tier: Literal["strong", "fast"] = "fast",
+        tier: ModelTier = "fast",
     ) -> LLMResponse:
         ...
 
@@ -36,11 +38,19 @@ class OpenAICompatibleClient:
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
 
-    def _resolve_tier(self, tier: Literal["strong", "fast"]) -> tuple[str, str, str]:
+    def _resolve_tier(self, tier: ModelTier) -> tuple[str, str, str]:
         if tier == "strong":
             model = self.config.strong_model
             base_url = self.config.strong_base_url or self.config.base_url
             key_env = self.config.strong_api_key_env or self.config.api_key_env
+        elif tier == "red":
+            model = self.config.red_model or self.config.strong_model
+            base_url = self.config.red_base_url or self.config.strong_base_url or self.config.base_url
+            key_env = self.config.red_api_key_env or self.config.strong_api_key_env or self.config.api_key_env
+        elif tier == "blue":
+            model = self.config.blue_model or self.config.fast_model
+            base_url = self.config.blue_base_url or self.config.fast_base_url or self.config.base_url
+            key_env = self.config.blue_api_key_env or self.config.fast_api_key_env or self.config.api_key_env
         else:
             model = self.config.fast_model
             base_url = self.config.fast_base_url or self.config.base_url
@@ -54,7 +64,7 @@ class OpenAICompatibleClient:
         self,
         system_prompt: str,
         user_prompt: str,
-        tier: Literal["strong", "fast"] = "fast",
+        tier: ModelTier = "fast",
     ) -> LLMResponse:
         model, base_url, api_key = self._resolve_tier(tier)
         url = f"{base_url.rstrip('/')}/chat/completions"
@@ -92,7 +102,7 @@ class MockLLMClient:
         self,
         system_prompt: str,
         user_prompt: str,
-        tier: Literal["strong", "fast"] = "fast",
+        tier: ModelTier = "fast",
     ) -> LLMResponse:
         sys_low = system_prompt.lower()
         p_toks = max(10, len(user_prompt) // 4)
@@ -110,8 +120,16 @@ class MockLLMClient:
                 ],
             }
             content = json.dumps(payload, ensure_ascii=False)
-        elif "red agent" in sys_low:
-            # Flag ungrounded claims if any exist in prompt; otherwise pass cleanly
+        elif "you are the blue agent" in sys_low:
+            # Grounded mock repair: keep claims marked grounded=True or matching available [E*]
+            ev_ids = list(dict.fromkeys(re.findall(r"\[(E\d+|A\d+)\]", user_prompt)))
+            repaired = []
+            for m in re.finditer(r"-\s*\[(C\d+)\]\s*\(grounded=(True|False)[^)]*\):\s*(.+)", user_prompt):
+                cid, is_grounded, txt = m.group(1), m.group(2) == "True", m.group(3).strip()
+                if is_grounded and ev_ids:
+                    repaired.append({"claim_id": cid, "text": txt, "evidence_ids": [ev_ids[0]]})
+            content = json.dumps({"claims": repaired}, ensure_ascii=False)
+        elif "you are the red agent" in sys_low:
             if "UNGROUNDED_FLAG" in user_prompt:
                 findings = [
                     {
@@ -128,11 +146,9 @@ class MockLLMClient:
                 findings = []
             content = json.dumps({"findings": findings}, ensure_ascii=False)
         elif "semantic verifier" in sys_low or "entailment" in sys_low:
-            # Deterministic offline entailment verdict per claim ID
             ids = re.findall(r"\[(C\d+)\]", user_prompt)
             verdicts = []
             for cid in dict.fromkeys(ids):
-                # Allow tests to simulate semantic mismatch with UNSUPPORTED_SEMANTIC marker
                 line_match = re.search(rf"\[{cid}\][^\n]*", user_prompt)
                 line_txt = line_match.group(0) if line_match else ""
                 entailed = "UNSUPPORTED_SEMANTIC" not in line_txt

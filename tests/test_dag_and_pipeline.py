@@ -5,8 +5,8 @@ import pytest
 from deepresearch.agents.adversarial import AdversarialReviewAgent
 from deepresearch.agents.verifier import VerifierAgent
 from deepresearch.agents.writer import WriterAgent
-from deepresearch.config import AppConfig
-from deepresearch.llm import MockLLMClient
+from deepresearch.config import AppConfig, LLMConfig
+from deepresearch.llm import MockLLMClient, OpenAICompatibleClient
 from deepresearch.memory import SharedMemoryStore
 from deepresearch.orchestrator import DAGOrchestrator
 from deepresearch.pipeline import DeepResearchPipeline, SingleAgentReActBaseline, compute_markdown_diff
@@ -44,13 +44,38 @@ def test_verifier_and_blue_repair():
     assert res.ungrounded_claim_ids == ["C2"]
 
     adv = AdversarialReviewAgent(MockLLMClient(), mem)
-    findings, _, _ = asyncio.run(adv.red_attack("DAG?", "report", claims))
+    findings, _, _, red_m = asyncio.run(adv.red_attack("DAG?", "report", claims))
+    assert red_m == "mock-red"
     assert any(f.target_claim_id == "C2" for f in findings)
-    repaired = adv.blue_repair(claims, findings)
+    repaired, _, _, blue_m = asyncio.run(adv.blue_repair("DAG?", claims, findings))
+    assert blue_m == "mock-blue"
     res_after = verifier.verify(repaired)
     assert res_after.passed is True
     assert res_after.citation_support_rate == 1.0
     mem.close()
+
+
+def test_heterogeneous_red_blue_tier_resolution(monkeypatch):
+    monkeypatch.setenv("QWEN_API_KEY", "q-key")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "ds-key")
+    cfg = LLMConfig(
+        provider="openai_compatible",
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        api_key_env="QWEN_API_KEY",
+        strong_model="qwen-plus-latest",
+        fast_model="qwen-flash",
+        red_model="deepseek-chat",
+        red_base_url="https://api.deepseek.com/v1",
+        red_api_key_env="DEEPSEEK_API_KEY",
+        blue_model="qwen-plus-latest",
+        blue_base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        blue_api_key_env="QWEN_API_KEY",
+    )
+    client = OpenAICompatibleClient(cfg)
+    assert client._resolve_tier("strong") == ("qwen-plus-latest", "https://dashscope.aliyuncs.com/compatible-mode/v1", "q-key")
+    assert client._resolve_tier("fast") == ("qwen-flash", "https://dashscope.aliyuncs.com/compatible-mode/v1", "q-key")
+    assert client._resolve_tier("red") == ("deepseek-chat", "https://api.deepseek.com/v1", "ds-key")
+    assert client._resolve_tier("blue") == ("qwen-plus-latest", "https://dashscope.aliyuncs.com/compatible-mode/v1", "q-key")
 
 
 def test_end_to_end_pipeline_offline():
