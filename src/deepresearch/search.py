@@ -113,7 +113,7 @@ class LocalBM25Search:
 
 
 class WikipediaSearch:
-    """Zero-key live Wikipedia MediaWiki API search backend with full intro extracts."""
+    """Zero-key live Wikipedia MediaWiki API search backend with full intro extracts & zh/en auto-routing."""
 
     def __init__(self, timeout_seconds: float = 15.0, lang: str = "en", fetch_extracts: bool = True) -> None:
         self.timeout = timeout_seconds
@@ -122,11 +122,14 @@ class WikipediaSearch:
         self._counter = 0
 
     async def search(self, query: str, task_id: str, top_k: int = 4) -> list[Evidence]:
-        api_url = f"https://{self.lang}.wikipedia.org/w/api.php"
+        has_zh = bool(re.search(r"[\u4e00-\u9fff]", query))
+        lang = "zh" if has_zh else self.lang
+        clean_q = re.sub(r"[?？!！。，、；：()（）]+", " ", query).strip()
+        api_url = f"https://{lang}.wikipedia.org/w/api.php"
         params = {
             "action": "query",
             "list": "search",
-            "srsearch": query,
+            "srsearch": clean_q or query,
             "srlimit": top_k,
             "format": "json",
             "utf8": 1,
@@ -171,7 +174,7 @@ class WikipediaSearch:
         for idx, item in enumerate(items, start=1):
             self._counter += 1
             title = item.get("title", "Wikipedia")
-            page_url = f"https://{self.lang}.wikipedia.org/wiki/{title.replace(' ', '_')}"
+            page_url = f"https://{lang}.wikipedia.org/wiki/{title.replace(' ', '_')}"
             raw_snippet = re.sub(r"<[^>]+>", "", item.get("snippet", "")).strip()
             rich_text = extracts_by_title.get(title) or raw_snippet
             results.append(
@@ -223,8 +226,13 @@ class ArxivSearch:
         return results
 
     async def search(self, query: str, task_id: str, top_k: int = 3) -> list[Evidence]:
+        # Strip punctuation and non-ASCII terms so arXiv boolean query parser stays clean
+        ascii_terms = re.findall(r"[A-Za-z0-9\-]+", query)
+        if not ascii_terms:
+            return []
+        clean_q = " ".join(ascii_terms[:8])
         url = "https://export.arxiv.org/api/query"
-        params = {"search_query": f"all:{query}", "start": 0, "max_results": top_k}
+        params = {"search_query": f"all:{clean_q}", "start": 0, "max_results": top_k}
         headers = {"User-Agent": "DeepResearchMultiAgent/0.1"}
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.get(url, params=params, headers=headers)

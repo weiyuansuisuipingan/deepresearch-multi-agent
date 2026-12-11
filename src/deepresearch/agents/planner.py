@@ -9,8 +9,11 @@ from deepresearch.schemas import DAGPlan, SubTask
 _PLANNER_SYSTEM = (
     "You are a Supervisor & DAG Planner for a DeepResearch system. "
     "Decompose the user's research question into a Directed Acyclic Graph (DAG) of 3 to 5 focused, complementary sub-tasks "
-    "(e.g., core concepts/mechanisms, empirical benchmarks/evidence, limitations/trade-offs, and synthesis). "
+    "(e.g., core concepts/mechanisms, mathematical formulation/algorithms, empirical benchmarks/applications, and limitations). "
     "Independent tasks must have depends_on=[] so they execute concurrently; synthesis tasks should depend on prior task_ids. "
+    "IMPORTANT: Write 'research_goal' and 'title' in the same language as the user's question, "
+    "but ALWAYS write 'query' as concise ENGLISH search keywords (3 to 7 words, no punctuation or full sentences, "
+    "e.g. 'reinforcement learning Markov decision process', 'PPO actor critic algorithm') so Wikipedia and arXiv return relevant hits. "
     "Return strictly valid JSON with keys: research_goal (str), draft_outline (list[str]), "
     "tasks (list of {\"task_id\": \"T1\", \"title\": str, \"query\": str, \"depends_on\": list[str]})."
 )

@@ -10,7 +10,8 @@ from deepresearch.schemas import Claim, Evidence, SubTask
 
 _WRITER_SYSTEM = (
     "You are a DeepResearch Writer Agent. Synthesize a clear, well-structured Markdown report "
-    "with headings (## Overview, ## Core Mechanisms, ## Empirical Evidence & Limitations, ## References) "
+    "with headings (## Overview, ## Core Mechanisms, ## Empirical Evidence & Limitations, ## References; "
+    "write headings and prose in the SAME language as the user's question, e.g. Chinese if the question is Chinese) "
     "from the compressed evidences. Every factual claim MUST cite at least one [E*] ID present in the evidences, "
     "and if retrieved evidence lacks empirical numbers or details, explicitly state that gap instead of inventing facts. "
     "Return strictly valid JSON with keys: markdown_report (str), "
@@ -19,7 +20,7 @@ _WRITER_SYSTEM = (
 
 _POLISH_SYSTEM = (
     "You are a DeepResearch Editor. A Red-Blue adversarial audit updated the list of verified claims. "
-    "Revise the existing Markdown report so it ONLY asserts the verified claims below (with their [E*] citations), "
+    "Revise the existing Markdown report (keeping the same language as the user's question) so it ONLY asserts the verified claims below (with their [E*] citations), "
     "removes any unsupported sentences, and preserves clean section headings and smooth prose. "
     "Return strictly valid JSON: {\"markdown_report\": str}."
 )
