@@ -106,6 +106,8 @@ class ResearchReport(BaseModel):
     """Final structured DeepResearch report with full provenance."""
 
     question: str
+    research_goal: str = ""
+    tasks: list[SubTask] = Field(default_factory=list)
     markdown_report: str
     report_before_review: str = ""
     red_blue_diff: str = ""

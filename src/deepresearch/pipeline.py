@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import difflib
 import time
+from typing import Any, Callable
 
 from deepresearch.agents.adversarial import AdversarialReviewAgent
 from deepresearch.agents.planner import PlannerAgent
@@ -138,11 +139,25 @@ class DeepResearchPipeline:
             return await self.verifier.verify_semantic(claims)
         return self.verifier.verify(claims), 0, 0
 
-    async def run(self, question: str, enable_red_blue: bool = True, verbose: bool = False) -> ResearchReport:
+    async def run(
+        self,
+        question: str,
+        enable_red_blue: bool = True,
+        verbose: bool = False,
+        on_event: Callable[[dict[str, Any]], Any] | None = None,
+    ) -> ResearchReport:
         t0 = time.perf_counter()
         traces: list[TraceEvent] = []
         total_p = 0
         total_c = 0
+
+        def _emit(event: dict[str, Any]) -> None:
+            if on_event is not None:
+                try:
+                    event.setdefault("elapsed", round(time.perf_counter() - t0, 2))
+                    on_event(event)
+                except Exception:
+                    pass
 
         def _log(msg: str) -> None:
             if verbose:
@@ -150,6 +165,7 @@ class DeepResearchPipeline:
 
         # 1. Planner / DAG generation
         _log("Stage 1: Planner generating DAG...")
+        _emit({"type": "stage", "stage": 1, "label": "DAG 任务规划中..."})
         plan, p_tok, c_tok = await self.planner.plan(question)
         total_p += p_tok
         total_c += c_tok
@@ -161,12 +177,19 @@ class DeepResearchPipeline:
                 metadata={"task_ids": [t.task_id for t in plan.tasks]},
             )
         )
+        _emit({
+            "type": "plan_ready",
+            "stage": 1,
+            "research_goal": plan.research_goal,
+            "tasks": [t.model_dump() for t in plan.tasks],
+        })
 
         # 2. DAG Topological Parallel Research
         _log(f"Stage 2: Executing {len(plan.tasks)} DAG tasks...")
+        _emit({"type": "stage", "stage": 2, "label": f"并发执行 {len(plan.tasks)} 个 DAG 检索子任务..."})
         try:
             tasks, dag_traces, p_tok, c_tok, degraded = await asyncio.wait_for(
-                self.orchestrator.execute(plan),
+                self.orchestrator.execute(plan, on_task_event=_emit),
                 timeout=self.config.orchestrator.global_timeout_seconds,
             )
             traces.extend(dag_traces)
@@ -182,18 +205,30 @@ class DeepResearchPipeline:
         # 3. Initial Synthesis
         evidences = self.memory.list_all()
         _log(f"Stage 3: Writer synthesizing from {len(evidences)} evidences...")
+        _emit({
+            "type": "stage",
+            "stage": 3,
+            "label": f"共享记忆已入库 {len(evidences)} 条去重证据，正在压缩并撰写初稿...",
+            "evidence_count": len(evidences),
+        })
         md_report, claims, p_tok, c_tok = await self.writer.write(question, tasks, evidences)
         total_p += p_tok
         total_c += c_tok
 
         # 4. Verifier (Structural + Semantic NLI) + Rework Loop
         _log(f"Stage 4: Verifying {len(claims)} claims (structural + semantic NLI)...")
+        _emit({"type": "stage", "stage": 4, "label": f"正在核验 {len(claims)} 条 Claim（结构 + 语义 NLI 门禁）..."})
         verification, vp, vc = await self._verify_claims(claims)
         total_p += vp
         total_c += vc
         replan_round = 0
         while not verification.passed and replan_round < self.config.orchestrator.max_replan_rounds:
             replan_round += 1
+            _emit({
+                "type": "rework",
+                "stage": 4,
+                "label": f"引用支持率 {verification.citation_support_rate:.0%} 未达标，触发第 {replan_round} 轮定向 Re-search...",
+            })
             rework_tasks = [
                 SubTask(task_id=f"RW{replan_round}_{i}", title="Re-search", query=q)
                 for i, q in enumerate(verification.rework_queries[:2], start=1)
@@ -205,7 +240,9 @@ class DeepResearchPipeline:
                 total_p += p_tok
                 total_c += c_tok
                 rt.summary = summary
+                rt.status = rt.status.COMPLETED
                 tasks.append(rt)
+                _emit({"type": "task_update", "task": rt.model_dump()})
             evidences = self.memory.list_all()
             md_report, claims, p_tok, c_tok = await self.writer.write(question, tasks, evidences)
             total_p += p_tok
@@ -233,6 +270,7 @@ class DeepResearchPipeline:
             prev_count = None
             for r in range(1, self.config.orchestrator.max_red_blue_rounds + 1):
                 _log(f"Stage 5: Red-Blue adversarial review round {r}...")
+                _emit({"type": "stage", "stage": 5, "label": f"Red-Blue 对抗审查第 {r} 轮..."})
                 findings, p_tok, c_tok = await self.adversarial.red_attack(question, md_report, claims)
                 total_p += p_tok
                 total_c += c_tok
@@ -267,6 +305,7 @@ class DeepResearchPipeline:
                         detail=f"Round {r}: {len(findings)} findings repaired & polished.",
                     )
                 )
+                _emit({"type": "red_blue_done", "round": r, "findings": len(findings)})
 
         verification, vp, vc = await self._verify_claims(claims)
         total_p += vp
@@ -276,8 +315,10 @@ class DeepResearchPipeline:
         red_blue_diff = compute_markdown_diff(report_before_review, md_report)
 
         latency = round(time.perf_counter() - t0, 4)
-        return ResearchReport(
+        report = ResearchReport(
             question=question,
+            research_goal=plan.research_goal,
+            tasks=tasks,
             markdown_report=md_report,
             report_before_review=report_before_review,
             red_blue_diff=red_blue_diff,
@@ -294,6 +335,8 @@ class DeepResearchPipeline:
             degraded=degraded,
             traces=traces,
         )
+        _emit({"type": "complete", "report": report.model_dump()})
+        return report
 
 
 class SingleAgentReActBaseline:

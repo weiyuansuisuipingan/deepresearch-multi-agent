@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any, Callable
 from deepresearch.agents.researcher import ResearcherAgent
 from deepresearch.schemas import DAGPlan, SubTask, TaskStatus, TraceEvent
 
@@ -47,7 +48,11 @@ class DAGOrchestrator:
         if visited != len(tasks):
             raise ValueError("Cycle detected in DAGPlan tasks.")
 
-    async def execute(self, plan: DAGPlan) -> tuple[list[SubTask], list[TraceEvent], int, int, bool]:
+    async def execute(
+        self,
+        plan: DAGPlan,
+        on_task_event: Callable[[dict[str, Any]], Any] | None = None,
+    ) -> tuple[list[SubTask], list[TraceEvent], int, int, bool]:
         """Run all DAG tasks wave by wave. Returns (tasks, traces, prompt_toks, comp_toks, degraded)."""
         self.validate_dag(plan.tasks)
         task_map: dict[str, SubTask] = {t.task_id: t for t in plan.tasks}
@@ -56,10 +61,18 @@ class DAGOrchestrator:
         total_c = 0
         degraded = False
 
+        def _emit(payload: dict[str, Any]) -> None:
+            if on_task_event is not None:
+                try:
+                    on_task_event(payload)
+                except Exception:
+                    pass
+
         async def _run_single(task: SubTask) -> tuple[int, int]:
             nonlocal degraded
             async with self.semaphore:
                 task.status = TaskStatus.RUNNING
+                _emit({"type": "task_update", "task": task.model_dump()})
                 dep_summaries = {
                     dep: task_map[dep].summary
                     for dep in task.depends_on
@@ -81,6 +94,7 @@ class DAGOrchestrator:
                             metadata={"conflicts": conflicts, "evidence_ids": task.evidence_ids},
                         )
                     )
+                    _emit({"type": "task_update", "task": task.model_dump(), "conflicts": conflicts})
                     return p_tok, c_tok
                 except asyncio.TimeoutError:
                     task.status = TaskStatus.FAILED
@@ -93,6 +107,7 @@ class DAGOrchestrator:
                             detail=f"{task.task_id} timed out.",
                         )
                     )
+                    _emit({"type": "task_update", "task": task.model_dump()})
                     return 0, 0
                 except Exception as exc:
                     task.status = TaskStatus.FAILED
@@ -105,6 +120,7 @@ class DAGOrchestrator:
                             detail=f"{task.task_id} failed: {exc}",
                         )
                     )
+                    _emit({"type": "task_update", "task": task.model_dump()})
                     return 0, 0
 
         while True:
