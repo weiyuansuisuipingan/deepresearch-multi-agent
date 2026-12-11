@@ -4,29 +4,28 @@
 
 ```mermaid
 flowchart TD
-    Q[User Research Question] --> P[PlannerAgent: DAG Decomposition]
+    Q[User Research Question] --> P[PlannerAgent: Cross-Lingual DAG Decomposition]
     P --> O[DAGOrchestrator: Kahn Cycle Check + Wave Execution]
     O -->|asyncio.gather + Semaphore| R[Parallel ResearcherAgents]
-    R --> S1[WikipediaSearch prop=extracts]
+    R --> S1[WikipediaSearch zh/en prop=extracts]
     R --> S2[ArxivSearch]
     R --> S3[LocalBM25 / Tavily]
     S1 & S2 & S3 --> M[(SharedMemoryStore: SQLite + Embedding Dedup)]
     M --> C[ContextCompressor: L1 Embedding/Rerank -> L2 TextRank -> L3 Quote]
-    C --> W[WriterAgent: Structured Markdown + Claims]
+    C --> W[WriterAgent: Language-Matched Markdown + Claims]
     W --> V{VerifierAgent: Structural + Semantic NLI Gate}
     V -->|Support Rate < Threshold| RW[Targeted Re-search Rework]
     RW --> M
-    V -->|Pass| RB[AdversarialReviewAgent: Red Attack -> Blue Repair]
+    V -->|Pass| RB["Heterogeneous Red-Blue Loop: Red(red tier) -> Blue(blue tier)"]
     RB --> PL[WriterAgent.polish: Prose Preservation + References]
-    PL --> F[Final ResearchReport + Before/After Diff + JSON Trace]
+    PL --> F[Final ResearchReport + Before/After Diff + SSE Stream]
 ```
 
 ## 2. Key Architectural Decisions
 
-1. **Why DAG Topological Execution instead of Sequential Chains?**
-   - Independent research sub-tasks (`depends_on=[]`) execute concurrently via `asyncio.gather` bounded by `asyncio.Semaphore(max_concurrency)`.
-   - Synthesis sub-tasks wait for upstream dependencies and consume compressed upstream summaries.
-   - Kahn's algorithm validates acyclicity before execution; per-task and global `asyncio.wait_for` timeouts allow graceful degradation.
+1. **Cross-Lingual DAG Planning & Wave Execution**
+   - `PlannerAgent` keeps `research_goal` and `title` in the user's language (e.g., Chinese for Chinese queries) while generating concise 3–7 word English search keywords in `query` so `en.wikipedia.org` and `arXiv` retrieve high-precision hits. `WikipediaSearch` also auto-routes queries containing CJK characters to `zh.wikipedia.org`.
+   - Kahn's algorithm validates acyclicity before execution; independent sub-tasks execute concurrently via `asyncio.gather` + `asyncio.Semaphore` with per-task and global timeout degradation.
 
 2. **Why Shared SQLite + Vector Memory with Polarity Conflict Detection?**
    - `normalize_url` canonicalizes links (`www.` / `utm_*` stripping), while `DashScopeEmbedding` (`qwen3.7-text-embedding-flash`, with deterministic `HashingEmbedding` offline fallback) computes cosine similarity.
@@ -35,9 +34,12 @@ flowchart TD
 
 3. **Three-Level Semantic Context Compression + Reranking**
    - **L1 (Coarse Filtering + Cross-Encoder Rerank)**: Batched embedding similarity followed by optional `DashScopeReranker` (`qwen3.7-text-rerank`).
-   - **L2 (TextRank Extraction)**: Builds an intra-snippet sentence similarity graph over rich Wikipedia `prop=extracts` paragraphs and arXiv abstracts to retain key sentences.
+   - **L2 (TextRank Extraction)**: Builds an intra-snippet sentence similarity graph over rich Wikipedia `prop=extracts` paragraphs and arXiv abstracts.
    - **L3 (Verbatim Quote Preservation)**: Preserves exact `quote` spans alongside normalized URLs for strict grounding.
 
-4. **Structural + Semantic NLI Claim–Evidence Gate & Red-Blue Repair**
-   - `VerifierAgent` checks both ID existence in `SharedMemoryStore` and LLM semantic entailment (`verify_semantic`) to catch pseudo-citations where a URL exists but does not support the claim.
-   - `AdversarialReviewAgent` runs Red-Blue loops with oscillation detection, then calls `WriterAgent.polish` (12,000-char context + deterministic `## References`) and records `red_blue_diff` (`difflib.unified_diff`) for before/after inspection.
+4. **Heterogeneous Cross-Family Red-Blue Review & Evidence-Constrained Repair**
+   - `LLMConfig` exposes independent `strong`, `fast`, `red`, and `blue` tiers (e.g., `deepseek-chat` for Red critique vs `qwen-plus-latest` for Blue revision in `configs/heterogeneous_adversarial.yaml`) to avoid same-model blind spots.
+   - Blue Agent repairs are strictly filtered against `SharedMemoryStore` so no ungrounded citations can be introduced during revision, followed by `WriterAgent.polish` and unified `red_blue_diff` generation.
+
+5. **Real-Time SSE Streaming Workbench (`scripts/serve_ui.py`)**
+   - `DeepResearchPipeline.run(..., on_event=...)` emits live `stage`, `plan_ready`, `task_update`, `rework`, `red_blue_done`, and `complete` events over FastAPI `StreamingResponse` (with 10s keepalive heartbeats) for live browser visualization.

@@ -114,12 +114,15 @@ retrieval:
 
 ---
 
-## ⚔️ Red-Blue Before / After Showcase
+## ⚔️ Red-Blue Showcase & Latest Verified Reports
 
-On live multi-source research (`"How does Retrieval-Augmented Generation (RAG) reduce hallucinations in Large Language Models?"`), the Red-Blue loop detected **4** ungrounded/redundant items (`red_findings_before = 4 → red_findings_after = 0`), pruned an ungrounded assertion (`Generative Misinterpretation`), and preserved full multi-section prose with `1.0` (`3/3`) citation support:
+### Latest Generated Report Samples
+
+- 🆕 **[Chinese Sample: "什么是rl" (Qwen × DeepSeek Heterogeneous Review)](docs/samples/hetero_rl_report.md)** — Executed via `configs/heterogeneous_adversarial.yaml` (`deepseek-chat` Red Agent), planned 4 concurrent DAG tasks, gathered `18` Wikipedia/arXiv evidences, and achieved **`7/7` (`1.0`)** structural + semantic NLI grounding in `148.02s`.
+- 📄 **[English Sample: RAG Hallucination Mitigation (4 → 0 Red-Blue Repair)](docs/samples/qwen_v2_fixed_report.md)** — Caught **4** ungrounded/redundant items (`red_findings_before = 4 → red_findings_after = 0`), pruned an ungrounded assertion (`Generative Misinterpretation`), and preserved multi-section prose with `1.0` (`3/3`) citation support.
 
 <details>
-<summary><b>Click to expand real Before / After unified diff</b></summary>
+<summary><b>Click to expand real RAG Before / After unified diff</b></summary>
 
 ```diff
 --- before_red_blue.md
@@ -177,12 +180,12 @@ On live multi-source research (`"How does Retrieval-Augmented Generation (RAG) r
 
 ---
 
-## 🖥️ Interactive FastAPI Workbench
+## 🖥️ Interactive FastAPI SSE Workbench
 
-Launch the built-in FastAPI dashboard to run live queries and inspect **Final Report**, **Before/After Diff**, **DAG & Agent Traces**, and **Evidences** in one place:
+Launch the built-in FastAPI dashboard with **real-time SSE progress streaming** across all 5 pipeline stages, live DAG sub-task cards, Red/Blue model badges, **Final Report**, **Before/After Diff**, **Evidences**, and **Execution Timeline**:
 
 ```bash
-python scripts/serve_ui.py --port 8000
+python scripts/serve_ui.py --host 127.0.0.1 --port 8000
 # Open http://127.0.0.1:8000
 ```
 
@@ -235,13 +238,16 @@ deepresearch-multi-agent/
 │   ├── sample_corpus.jsonl           # Offline BM25 corpus
 │   └── sample_eval.jsonl             # 20 LLM research questions + reference keywords
 ├── 📁 docs/
+│   ├── 📁 samples/                   # Sanitized latest verified report samples
+│   │   ├── hetero_rl_report.md       # Chinese "什么是rl" Qwen × DeepSeek report
+│   │   └── qwen_v2_fixed_report.md   # English RAG report with Red-Blue repair
 │   ├── ARCHITECTURE.md               # System diagram & engineering trade-offs
 │   ├── EXPERIMENT_REPORT.md          # Ablation tables & failure root-cause analysis
 │   └── RAG_REPORT_COMPARISON_ZH.md   # Full Chinese v1 vs v2 before/after comparison
 ├── 📁 scripts/
 │   ├── run_research.py               # Single-query CLI (--show-diff, --persist-memory)
 │   ├── evaluate.py                   # 4-way ablation + Bootstrap 95% CI + Cohen's d + Judge
-│   └── serve_ui.py                   # FastAPI interactive workbench
+│   └── serve_ui.py                   # FastAPI + SSE real-time interactive workbench
 ├── 📁 src/deepresearch/
 │   ├── 📁 agents/                    # planner, researcher, writer, verifier, adversarial
 │   ├── compressor.py                 # L1 Embed/Rerank → L2 TextRank → L3 Quote
@@ -253,7 +259,7 @@ deepresearch-multi-agent/
 │   ├── pipeline.py                   # DeepResearchPipeline + SingleAgentReActBaseline
 │   ├── schemas.py                    # Pydantic data contracts
 │   └── search.py                     # LocalBM25, Wikipedia (extracts), arXiv, MultiSource, Tavily
-├── 📁 tests/                         # 10 offline unit tests
+├── 📁 tests/                         # 11 offline unit tests
 ├── .env.example
 ├── .gitignore
 ├── LICENSE

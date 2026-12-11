@@ -20,9 +20,9 @@
 
 > **可验证 DeepResearch = DAG 拓扑并发 + 共享向量记忆 + 三级语义压缩 + 语义 NLI 门禁 + Red-Blue 对抗修复**
 
-| ⚡ **6 大模块** 协同闭环 | 🔍 **多源并发** 检索与重排 | 🧪 **4 路消融** 量化评测体系 |
+| ⚡ **6 大模块** 协同闭环 | 🔍 **跨语言多源** 检索与重排 | ⚔️ **异构双模型** 红蓝对抗与直播 |
 | :---: | :---: | :---: |
-| Kahn 环校验 DAG + `asyncio.Semaphore` + 强弱模型路由 + 章节润色 | Wikipedia (`prop=extracts`) + arXiv + 离线 BM25 / Tavily + Qwen3.7 向量/重排 | `react_baseline` / `dag_no_compress` / `dag_no_red_blue` / `full` + Bootstrap 95% CI & Cohen's *d* |
+| Kahn 环校验 DAG + `asyncio.Semaphore` + 4 路模型路由 + 章节润色 | 中文问题自动生成英文短关键词查 Wikipedia (`zh/en`) + arXiv + Qwen3.7 向量/重排 | Red (`deepseek-chat`) × Blue (`qwen-plus-latest`) 跨家族对抗 + SSE 实时进度面板 |
 
 ---
 
@@ -47,11 +47,11 @@
 | 模块 | 职责 | 核心实现 |
 |---|---|---|
 | 🎛️ **Orchestrator** (`orchestrator.py`) | DAG 拓扑并发调度 | Kahn 算法环检测、分波次 `asyncio.gather`、`asyncio.Semaphore` 限流、单任务/全局超时降级 |
-| 🗺️ **Planner** (`agents/planner.py`) | 复杂问题拆解 | 输出结构化 JSON DAG（`depends_on` 依赖），区分可并行子研究与汇总节点 |
+| 🗺️ **Planner** (`agents/planner.py`) | 跨语言 DAG 任务拆解 | 保留用户提问语言的 `research_goal`/`title`，并将 `query` 规范化为 3–7 个英文检索关键词，兼容中文问句直搜 Wikipedia/arXiv |
 | 🧠 **Shared Memory** (`memory.py`, `embeddings.py`) | 跨 Agent 共享去重记忆 | SQLite + NumPy 向量（`qwen3.7-text-embedding-flash` / 哈希兜底），先检极性矛盾（`>= 0.45`）再判重（`>= 0.85`），支持 `clear()` 会话隔离 |
 | 🗜️ **Compressor** (`compressor.py`) | 有界高信噪比压缩 | **L1** 批量向量粗筛 + `qwen3.7-text-rerank` → **L2** 迭代式 TextRank → **L3** 原文 `quote` 强保留 |
 | 🛡️ **Semantic Verifier** (`agents/verifier.py`) | 两级引用门禁 | ID 存在性结构校验 + 语义蕴含 NLI 核验（`verify_semantic`），未达标触发定向 Re-search 返工 |
-| ⚔️ **Red-Blue + Polish** (`agents/adversarial.py`, `writer.py`) | 主动对抗降噪 | Red 审查 → Blue 执行 `ADD/DELETE/MODIFY/VERIFY` + 震荡停机 → `WriterAgent.polish` 保留章节并输出 `red_blue_diff` |
+| ⚔️ **异构 Red-Blue + Polish** (`agents/adversarial.py`, `writer.py`) | 跨家族主动对抗降噪 | **Red (`red` 槽位)** 挑刺 → **Blue (`blue` 槽位)** 受记忆库严格约束执行 `ADD/DELETE/MODIFY/VERIFY` + 震荡停机 → `WriterAgent.polish` 保留章节并输出 `red_blue_diff` |
 
 ### 全链路数据流
 
@@ -114,12 +114,15 @@ retrieval:
 
 ---
 
-## ⚔️ Red-Blue 审查前后对比展示
+## ⚔️ Red-Blue 审查前后对比与最新测试报告
 
-在真实多源检索题（*“RAG 如何减少大模型幻觉？”*）中，Red-Blue 对抗审查共检出 **4** 处未充分支撑或冗余项（`red_findings_before = 4 → red_findings_after = 0`），精确删除无引用的 `Generative Misinterpretation` 断言与未引用参考文献 `[E3]`，同时通过 `WriterAgent.polish` 完整保留多级章节排版，最终实现 **`1.0`（`3/3`）** 结构+语义双门禁通过：
+### 最新实测生成样例（可直接点击阅读）
+
+- 🆕 **[中文实测：什么是 RL（Qwen × DeepSeek 异构对抗版）](docs/samples/hetero_rl_report.md)** — 使用 `configs/heterogeneous_adversarial.yaml`（`deepseek-chat` 担任 Red 审查），自动拆解 4 个 DAG 并发子任务，采集 `18` 条 Wikipedia/arXiv 证据，**`7/7` 条 Claim 全通过结构+语义 NLI 门禁（`citation_support_rate = 1.0`）**，输出完整中文报告（耗时 `148.02s`）。
+- 📄 **[英文实测：RAG 如何减少大模型幻觉（含 4 → 0 对抗修复）](docs/samples/qwen_v2_fixed_report.md)** — Red-Blue 审查检出并清理 `4` 处未充分支撑断言/冗余引用（`red_findings_before = 4 → red_findings_after = 0`），经 `polish` 完整保留章节结构，最终 **`3/3`（`1.0`）** 通过门禁。
 
 <details>
-<summary><b>点击展开真实审查前后 Diff（来自实测输出）</b></summary>
+<summary><b>点击展开 RAG 真实审查前后 Unified Diff（来自实测输出）</b></summary>
 
 ```diff
 --- before_red_blue.md
@@ -168,12 +171,12 @@ retrieval:
 
 ---
 
-## 🖥️ FastAPI 交互式控制台
+## 🖥️ FastAPI 实时流式交互控制台（SSE）
 
-内置单页 Web 控制台，可直接在浏览器中发起研究任务，并切换查看 **Final Report**、**Before/After Diff**、**DAG & Agent Traces** 与 **Evidences**：
+内置单页 Web 控制台，支持自主输入中/英文研究问题、切换配置（`异构红蓝对抗 Qwen × DeepSeek` / `Qwen 强弱混合` / `DeepSeek 多源` / `离线 Mock`），通过 **SSE 实时推送** 5 阶段进度条与 DAG 子任务状态，并在完成后切换查看 **最终研究报告**、**Red-Blue 审查与 Diff（含 Red/Blue 模型标识）**、**DAG 子任务详情**、**检索证据库** 与 **全流程时间线**：
 
 ```bash
-python scripts/serve_ui.py --port 8000
+python scripts/serve_ui.py --host 127.0.0.1 --port 8000
 # 浏览器打开 http://127.0.0.1:8000
 ```
 
@@ -226,13 +229,16 @@ deepresearch-multi-agent/
 │   ├── sample_corpus.jsonl           # 离线 BM25 测试语料
 │   └── sample_eval.jsonl             # 20 道大模型研究评测集（含参考关键词）
 ├── 📁 docs/
+│   ├── 📁 samples/                   # 最新脱敏实测报告样例
+│   │   ├── hetero_rl_report.md       # 中文「什么是rl」Qwen×DeepSeek 异构实测报告
+│   │   └── qwen_v2_fixed_report.md   # 英文 RAG 幻觉报告（含 Red-Blue 修复）
 │   ├── ARCHITECTURE.md               # 系统架构图与工程取舍说明
 │   ├── EXPERIMENT_REPORT.md          # 消融实验数据与失败根因分析
 │   └── RAG_REPORT_COMPARISON_ZH.md   # 同题全流程中文生成对比
 ├── 📁 scripts/
 │   ├── run_research.py               # 单题研究 CLI（--show-diff, --persist-memory）
 │   ├── evaluate.py                   # 4 路消融 + Bootstrap 95% CI + Cohen's d + Judge
-│   └── serve_ui.py                   # FastAPI 交互式演示界面
+│   └── serve_ui.py                   # FastAPI + SSE 实时交互控制台
 ├── 📁 src/deepresearch/
 │   ├── 📁 agents/                    # planner, researcher, writer, verifier, adversarial
 │   ├── compressor.py                 # L1 向量/重排 → L2 TextRank → L3 原文引文
@@ -244,7 +250,7 @@ deepresearch-multi-agent/
 │   ├── pipeline.py                   # DeepResearchPipeline + SingleAgentReActBaseline
 │   ├── schemas.py                    # Pydantic 数据契约
 │   └── search.py                     # LocalBM25, Wikipedia (extracts), arXiv, MultiSource, Tavily
-├── 📁 tests/                         # 10 个离线单元测试
+├── 📁 tests/                         # 11 个离线单元测试
 ├── .env.example
 ├── .gitignore
 ├── LICENSE
